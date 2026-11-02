@@ -1,49 +1,78 @@
 # skill-architecture
 
-複数のCodex Skillを、責務と依存関係に基づいて組み合わせるためのアーキテクチャを設計・検証するリポジトリです。
+他のシステムやプロジェクトの開発で共通に使える、AIエージェント向けのSkillを整備・提供するリポジトリです。機能追加、不具合修正、実装の説明、GitHub Issue作成などの作業を、利用先のコードや規約に沿って進められるようにします。
 
-## Architecture
+もともとはSkillを責務と依存関係で分けるアーキテクチャの導入を試すために作りました。現在は、その設計を土台に、複数のプロジェクトで再利用できるSkillと導入手順を整備しています。あわせて、利用先へ導入できるコミット件名・PRタイトル・ブランチ名の共通命名規約も管理しています。
 
-Skillを次の3種類に分けます。
+## Skillの導入
+
+Skillは特定のAIエージェントに限定せず再利用することを目指しています。以下は、現在用意しているCodex向けの導入手順です。他のエージェントで利用する場合は、そのエージェントのSkill探索先と内部Skillの読み込み方法に合わせて導入してください。
+
+このリポジトリをローカルにcloneし、そのルートで次を実行します。Workflowをユーザー共通の `~/.agents/skills` へリンクし、複数の開発リポジトリから利用できるようにします。
+
+Windows:
+
+```powershell
+./scripts/install-workflows.ps1
+```
+
+macOS / Linux:
+
+```sh
+./scripts/install-workflows.sh
+```
+
+CodexのSkill探索対象へ登録するのは、実行入口となるWorkflowだけです。CapabilityとAdapterは、Workflowがリンク先のリポジトリから読み込みます。導入後もcloneしたリポジトリは保持してください。
+
+リンク先を変える場合は、Windowsでは `-Destination`、macOS / Linuxでは `--destination` を指定します。インストール後にSkillが表示されない場合はCodexを再起動し、`/skills`で確認してください。
+
+導入後は作業対象のリポジトリをCodexで開き、機能追加には `implement-feature`、不具合修正には `fix-bug` など、目的に合うWorkflowを使います。
+
+Skillの更新はclone先の更新で反映されます。Workflowが追加された場合は、インストールスクリプトを再実行してリンクを追加してください。
+
+### 導入の解除
+
+このリポジトリのルートで次を実行すると、作成したリンクを削除します。他のSkillや通常のディレクトリは削除しません。導入時にリンク先を指定した場合は、解除時にも同じリンク先を指定してください。
+
+```powershell
+./scripts/install-workflows.ps1 -Uninstall
+```
+
+```sh
+./scripts/install-workflows.sh --uninstall
+```
+
+## Skillの設計
+
+共通の処理を再利用し、利用するツールとの接続を分けて管理するため、Skillを次の3種類に分けます。
 
 - **Workflow**: 複数のSkillを組み合わせ、ユースケース全体を進める
 - **Capability**: 調査、変換、生成、検証などの再利用可能な能力を提供する
 - **Adapter**: 外部ツールやサービスなど、具体的な技術との接続を扱う
 
+たとえばIssue作成では、CapabilityがIssueの内容を組み立て、AdapterがGitHub CLIでIssueを作成します。Workflowは、それらをどの順序で実行し、どこで承認を求めるかを管理します。
+
 詳しい責務と依存ルールは [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
 
-## Repository structure
+## リポジトリ構成
 
 ```text
 .
 |-- README.md
 |-- ARCHITECTURE.md
+|-- AGENTS.md
+|-- policy/               # 共通命名規約と利用先設定
+|-- scripts/              # 導入・命名規約の生成と検証
+|-- tests/                # 命名規約のテスト
 `-- skills/
-    |-- workflows/
-    |   |-- create-github-issue/
-    |   |   `-- SKILL.md
-    |   |-- explain-implementation/
-    |   |   `-- SKILL.md
-    |   |-- fix-bug/
-    |   |   `-- SKILL.md
-    |   `-- implement-feature/
-    |       `-- SKILL.md
-    |-- capabilities/
-    |   |-- analyze-codebase/
-    |   |-- assess-change-impact/
-    |   |-- draft-issue/
-    |   |-- implement-code-change/
-    |   |-- plan-code-change/
-    |   |-- render-markdown/
-    |   `-- verify-code-change/
-    `-- adapters/
-        |-- github-issues-gh/
-        |   `-- SKILL.md
-        `-- render-archify-diagram/
-            `-- SKILL.md
+    |-- workflows/        # ユーザー向けの実行入口
+    |-- capabilities/     # 再利用する内部の判断・作業
+    `-- adapters/         # 外部ツールやサービスとの接続
 ```
 
-## Included skills
+各Skillの定義は、そのディレクトリの `SKILL.md` にあります。必要に応じてスクリプト、テンプレート、テストも同じディレクトリに置きます。Skillを追加・変更する際は、先に [ARCHITECTURE.md](ARCHITECTURE.md) を確認してください。
+
+## 提供するSkill
 
 ### Workflow
 
@@ -69,7 +98,7 @@ Skillを次の3種類に分けます。
 
 Archify本体はこのリポジトリに同梱しません。
 
-## Naming policy
+## 共通命名規約の導入
 
 共通の命名規約設定と利用先設定を分離し、設定からコミット件名・PRタイトル・ブランチ名の規約文書を生成します。設定方法と生成手順は[policy/README.md](policy/README.md)、このリポジトリ向けの生成文書は[policy/NAMING.md](policy/NAMING.md)を参照してください。
 
@@ -87,7 +116,7 @@ Windows:
 ../skill-architecture/scripts/install-policy.ps1 -Project .
 ```
 
-パスは命名規約リポジトリをcloneした場所に合わせてください。既定ではGitの`commit-msg` hook、共通設定、利用先設定例、生成文書、PRのCIを導入し、`AGENTS.md`へ生成文書の参照を追加します。利用先のscope設定は`policy/local.json`で編集します。共通設定の変更を取り込む場合は、clone先を更新してinstallを再実行します。利用先の設定と既存hookは引き継ぎます。
+パスはこのリポジトリをcloneした場所に合わせてください。既定ではGitの`commit-msg` hook、共通設定、利用先設定例、生成文書、PRのCIを導入し、`AGENTS.md`へ生成文書の参照を追加します。利用先のscope設定は`policy/local.json`で編集します。共通設定の変更を取り込む場合は、clone先を更新してinstallを再実行します。利用先の設定と既存hookは引き継ぎます。
 
 Claude CodeとCodexの`PreToolUse` hookは任意です。ポリシーに関わるBashコマンドを実行前に同じ判定ロジックで検証・補完します。
 
@@ -107,38 +136,10 @@ Codexのproject hookは初回に信頼確認が必要です。Codexで`/hooks`�
 
 解除時は利用先リポジトリで`--uninstall`または`-Uninstall`を付けます。導入したmanagedファイルを利用先で編集した場合は、それを保持して解除を止めます。ファイルを退避してから解除してください。GitHubの必須チェック設定は別途管理者が設定します。
 
-## Intermediate JSON
+## 中間JSONの扱いと図解の制約
 
 Skill間の受け渡しや文書・図の変換に使う中間JSONは、一時ファイルも含めディスクへ保存しません。メモリ上で保持し、コマンドにはUTF-8の標準入力で渡します。MarkdownやHTMLなどの成果物は保存できます。既存のSchemaや設定、固定のテスト資産、依頼された実装の一部となるJSONファイルはこの制約の対象外です。
 
 `render-markdown`のデータ入力は`--data -`のみ対応します。従来のJSONファイル入力は使用できません。
 
 `render-archify-diagram`は、標準入力に対応し、内部でも中間JSONを保存しないArchifyだけを使用します。現在確認しているArchifyはファイル入力と内部の仕様JSONコピーが必要なため、HTML図解を生成できません。`explain-implementation`はその理由と文章説明を返し、図解が必須の場合は未完了として報告します。
-
-## Install
-
-次のスクリプトは、リポジトリ内のWorkflowだけをユーザー共通の `~/.agents/skills` へリンクします。CapabilityとAdapterはCodexのSkill探索対象へ追加しません。
-
-Windows:
-
-```powershell
-./scripts/install-workflows.ps1
-```
-
-macOS / Linux:
-
-```sh
-./scripts/install-workflows.sh
-```
-
-リンク先を変える場合は、Windowsでは `-Destination`、macOS / Linuxでは `--destination` を指定します。インストール後にSkillが表示されない場合はCodexを再起動し、`/skills`で確認してください。
-
-作成したリンクを削除する場合は次を実行します。他のSkillや通常のディレクトリは削除しません。
-
-```powershell
-./scripts/install-workflows.ps1 -Uninstall
-```
-
-```sh
-./scripts/install-workflows.sh --uninstall
-```
