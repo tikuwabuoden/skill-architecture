@@ -1,0 +1,9 @@
+{
+  "name": "apm-layer-validation",
+  "version": "0.0.1",
+  "description": "Issue 6 validation 1: publish only workflows",
+  "skills": [
+    "./skills/workflows/apm-check-alpha",
+    "./skills/workflows/apm-check-beta"
+  ]
+}

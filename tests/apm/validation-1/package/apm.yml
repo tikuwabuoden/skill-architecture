@@ -1,0 +1,4 @@
+name: apm-layer-validation
+version: 0.0.1
+description: Isolated fixture for issue 6 validation 1
+includes: auto
