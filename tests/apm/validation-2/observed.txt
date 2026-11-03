@@ -1,0 +1,79 @@
+Agent Package Manager (APM) CLI version 0.35.0
+codex-cli 0.166.0
+runner_python=3.12.4
+COMMAND: apm install ./package --target codex --skill apm-check-alpha
+apm_exit_code=0
+[*] Validating 1 package...
+[+] ./package
+[*] Updated apm.yml with 1 new package(s)
+[>] Installing 1 new package...
+[>] Resolving ./package...
+[i] Targets: codex  (source: --target flag)
+  [+] ./package (local)
+  |-- Skill integrated -> .agents/skills/
+  |-- 1 skill(s) integrated -> .agents/skills/
+  |-- bin/ executables skipped (not trusted). Run 'apm install --trust-bin
+./package' to deploy.
+[i] Added apm_modules/ to .gitignore
+  [i] Skipped inactive experimental resolver for target 'copilot-app' during
+lockfile reconciliation.
+  [i] Skipped inactive experimental resolver for target 'copilot-cowork' during
+lockfile reconciliation.
+[*] Installed 1 APM dependency in 1.8s.
+
+WARNING apm_cli.policy.discovery Policy repo tikuwabuoden/.github-private not found (or [REDACTED] private-repo read scope). If your org publishes policy in .github-private, ensure the token has Contents:read permission on that repo.
+
+FILES (relative to consumer):
+  .agents/skills/apm-check-alpha/SKILL.md
+  .apm-local/.gitignore
+  .apm-local/installation
+  .gitignore
+  apm.lock.yaml
+  apm.yml
+  apm_modules/_local/package/.apm/.plugin-skill-sources.json
+  apm_modules/_local/package/.apm/skills/apm-check-alpha/SKILL.md
+  apm_modules/_local/package/.apm/skills/apm-check-beta/SKILL.md
+  apm_modules/_local/package/.claude-plugin/plugin.json
+  apm_modules/_local/package/apm.yml
+  apm_modules/_local/package/skills/adapters/apm-check-directory/SKILL.md
+  apm_modules/_local/package/skills/adapters/apm-check-file/SKILL.md
+  apm_modules/_local/package/skills/capabilities/apm-check-length/SKILL.md
+  apm_modules/_local/package/skills/capabilities/apm-check-text/SKILL.md
+  apm_modules/_local/package/skills/workflows/apm-check-alpha/SKILL.md
+  apm_modules/_local/package/skills/workflows/apm-check-beta/SKILL.md
+  package/.claude-plugin/plugin.json
+  package/skills/adapters/apm-check-directory/SKILL.md
+  package/skills/adapters/apm-check-file/SKILL.md
+  package/skills/capabilities/apm-check-length/SKILL.md
+  package/skills/capabilities/apm-check-text/SKILL.md
+  package/skills/workflows/apm-check-alpha/SKILL.md
+  package/skills/workflows/apm-check-beta/SKILL.md
+MANIFEST AFTER INSTALL:
+name: apm-validation-consumer
+version: 0.0.1
+targets: [codex]
+dependencies:
+  apm:
+    - path: ./package
+      skills:
+        - apm-check-alpha
+
+published=apm-check-alpha
+capabilities retained=skills/capabilities/apm-check-length/SKILL.md,skills/capabilities/apm-check-text/SKILL.md
+adapters retained=skills/adapters/apm-check-directory/SKILL.md,skills/adapters/apm-check-file/SKILL.md
+reference=../../../apm_modules/_local/package/skills/capabilities/apm-check-text/SKILL.md readable_in_installed_package=True
+reference=../../../apm_modules/_local/package/skills/adapters/apm-check-file/SKILL.md readable_in_installed_package=True
+codex_query_exit_code=0
+METHOD: skills/list forceReload=true
+apm-check-alpha scope=repo enabled=True
+  <validation-2>\.runtime\run-2\consumer\.agents\skills\apm-check-alpha\SKILL.md
+fixture_names=apm-check-alpha
+errors=[]
+
+
+CHECK apm_success=PASS
+CHECK only_alpha_published=PASS
+CHECK capabilities_all_retained_unchanged=PASS
+CHECK adapters_all_retained_unchanged=PASS
+CHECK alpha_shared_links_resolve=PASS
+CHECK codex_only_alpha_recognized=PASS
