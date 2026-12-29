@@ -62,11 +62,11 @@ def _read_json(path: Path) -> dict:
     return value
 
 
-def _git_path(root: Path, option: str) -> Path:
-    result = subprocess.run(["git", "rev-parse", option], cwd=root,
+def _git_path(root: Path, *options: str) -> Path:
+    result = subprocess.run(["git", "rev-parse", *options], cwd=root,
                             text=True, encoding="utf-8", capture_output=True, check=False)
     if result.returncode:
-        raise PolicyError(f"cannot resolve Git path {option}: {result.stderr.strip()}")
+        raise PolicyError(f"cannot resolve Git path {options}: {result.stderr.strip()}")
     path = Path(result.stdout.strip())
     return (root / path).resolve() if not path.is_absolute() else path.resolve()
 
@@ -77,7 +77,7 @@ def _active_hooks_dir(root: Path) -> Path:
     if configured.returncode == 0:
         path = Path(configured.stdout.strip())
         return (root / path).resolve() if not path.is_absolute() else path.resolve()
-    return _git_path(root, "--git-path hooks")
+    return _git_path(root, "--git-path", "hooks")
 
 
 def _assert_managed_path(path: Path, roots: tuple[Path, ...]) -> None:
