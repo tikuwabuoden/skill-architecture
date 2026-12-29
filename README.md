@@ -4,7 +4,23 @@
 
 もともとはSkillを責務と依存関係で分けるアーキテクチャの導入を試すために作りました。現在は、その設計を土台に、複数のプロジェクトで再利用できるSkillと導入手順を整備しています。あわせて、利用先へ導入できるコミット件名・PRタイトル・ブランチ名の共通命名規約も管理しています。
 
-## Skillの導入
+## リポジトリ単位での導入（APM 1.0.2）
+
+利用先のルートで実行する．以下は配布後の例．<tag> は公開済みの固定タグに置換する．
+
+```sh
+apm install "tikuwabuoden/skill-architecture#<tag>" --target codex,claude --skill implement-feature
+apm install --frozen
+apm uninstall tikuwabuoden/skill-architecture
+```
+
+- 全件導入する場合は --skill implement-feature --skill fix-bug --skill create-github-issue --skill explain-implementation を指定する．指定を省くとClaude側でプラグインとして導入される場合がある．
+- 個別削除は apm.yml の skills から対象を除き apm install を実行する．最後の1件は uninstall で解除する．更新はタグを変更して apm install を実行する．
+- apm.yml と apm.lock.yaml を管理し，生成されたSkillと apm_modules はコミットしない．既存の独自Skillを除外しないよう生成ディレクトリだけをignoreする．.gitignore と .gitattributes の差分も確認する．
+- 新しい環境ではセッション開始前に apm install --frozen で復元し，内部参照に必要な apm_modules を保持する．クラウドの自動復元は別途設定が必要．
+- 命名規約とHookは後述の既存手順で任意導入する．APMの動作確認は python tests/apm_smoke.py で一時ディレクトリ内で行える．
+
+## Skillの導入（従来のリンク方式）
 
 Skillは特定のAIエージェントに限定せず再利用することを目指しています。以下は、現在用意しているCodex向けの導入手順です。他のエージェントで利用する場合は、そのエージェントのSkill探索先と内部Skillの読み込み方法に合わせて導入してください。
 

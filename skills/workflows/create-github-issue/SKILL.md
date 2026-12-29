@@ -13,10 +13,10 @@ description: ユーザーの意図を開発Issueへ構造化し、必要な根�
 
 実体ディレクトリを基準に、次の内部Skillを必要な順に読み込む。
 
-- `../../capabilities/analyze-codebase/SKILL.md`（コードベース根拠が必要な場合だけ）
-- `../../capabilities/draft-issue/SKILL.md`
-- `../../capabilities/render-markdown/SKILL.md`
-- `../../adapters/github-issues-gh/SKILL.md`
+- [analyze-codebase](../../capabilities/analyze-codebase/SKILL.md)（コードベース根拠が必要な場合だけ）
+- [draft-issue](../../capabilities/draft-issue/SKILL.md)
+- [render-markdown](../../capabilities/render-markdown/SKILL.md)
+- [github-issues-gh](../../adapters/github-issues-gh/SKILL.md)
 
 これらをユーザー向けSkillとして直接起動せず、Capability同士を参照させない。必要なSkillが存在しない、または読めない場合はパスを報告して停止する。
 

@@ -13,11 +13,11 @@ description: 既存リポジトリの実装を読み、現在の仕組み、処�
 
 実体ディレクトリを基準に、現在の実装を調査する前に次の内部Capabilityを最後まで読む。
 
-- `../../capabilities/analyze-codebase/SKILL.md`
+- [analyze-codebase](../../capabilities/analyze-codebase/SKILL.md)
 
 HTML図解を生成すると判断した場合だけ、実行前に次の内部Adapterを最後まで読む。
 
-- `../../adapters/render-archify-diagram/SKILL.md`
+- [render-archify-diagram](../../adapters/render-archify-diagram/SKILL.md)
 
 同名のSkillをCodexのSkill一覧から探したり、ユーザー向けSkillとして起動したりしない。必須Capabilityが存在しない、または読めない場合は、そのパスを報告して停止する。Adapterが読めない場合の扱いはWorkflowで判断する。
 
