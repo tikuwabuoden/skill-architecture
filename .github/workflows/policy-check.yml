@@ -1,27 +1,43 @@
-name: Naming policy
+name: Add PR issue reference
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
+  pull_request_target:
+    types: [opened]
 
 permissions:
-  contents: read
-  pull-requests: read
+  pull-requests: write
 
 jobs:
-  naming:
+  reference:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Validate pull request and commits
+      # Only use PR metadata as data. Never check out or execute the head branch.
+      - name: Fill missing issue references
+        shell: python
         env:
-          POLICY_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          POLICY_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          POLICY_PR_BRANCH: ${{ github.event.pull_request.head.ref }}
-          POLICY_PR_TITLE: ${{ github.event.pull_request.title }}
-          POLICY_PR_BODY: ${{ github.event.pull_request.body }}
-        run: python scripts/policy/validate.py pull-request
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+              pr = json.load(event)["pull_request"]
+          match = re.match(r"^[^/]+/([1-9][0-9]*)-", pr["head"]["ref"])
+          if not match:
+              raise SystemExit(0)
+          issue = match[1]
+          endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{pr['number']}"
+          current = json.loads(subprocess.check_output(["gh", "api", endpoint]))
+          title = current["title"]
+          body = current["body"] or ""
+          changes = {}
+          if not re.search(r"\(#[0-9]+\)\s*$", title):
+              changes["title"] = f"{title.rstrip()} (#{issue})"
+          reference = f"Refs #{issue}"
+          if not any(line.strip().casefold() == reference.casefold() for line in body.splitlines()):
+              changes["body"] = body + ("\n\n" if body else "") + reference
+          if changes:
+              subprocess.run(["gh", "api", "--method", "PATCH", endpoint, "--input", "-", "--silent"],
+                             input=json.dumps(changes).encode(), check=True)

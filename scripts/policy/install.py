@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import stat
 import subprocess
 import sys
@@ -23,17 +21,10 @@ MANIFEST_NAME = "skill-architecture-policy.json"
 START = "<!-- skill-architecture naming policy: start -->"
 END = "<!-- skill-architecture naming policy: end -->"
 REFERENCE = "詳しいコミット・PR・ブランチの命名規約は[policy/NAMING.md](policy/NAMING.md)を参照する。"
-CLAUDE_HOOK_COMMAND = 'sh "${CLAUDE_PROJECT_DIR}/scripts/policy/agent-hook.sh"'
-CODEX_HOOK_COMMAND = 'python3 -B "$(git rev-parse --show-toplevel)/scripts/policy/agent_hook.py" --codex'
-CODEX_HOOK_COMMAND_WINDOWS = (
-    'powershell.exe -NoProfile -Command "if (Get-Command python -ErrorAction SilentlyContinue) '
-    '{ python -B (Join-Path (git rev-parse --show-toplevel) \'scripts/policy/agent_hook.py\') --codex } '
-    'else { py -3 -B (Join-Path (git rev-parse --show-toplevel) \'scripts/policy/agent_hook.py\') --codex }"'
-)
 MANAGED_FILES = (
     "policy/shared.json", "policy/local.example.json", "policy/README.md",
     "scripts/policy/policy.py", "scripts/policy/rules.py", "scripts/policy/generate_docs.py",
-    "scripts/policy/hooks.py", "scripts/policy/agent_hook.py", "scripts/policy/agent-hook.sh",
+    "scripts/policy/hooks.py",
     "scripts/policy/validate.py",
     ".github/workflows/policy-check.yml",
 )
@@ -62,11 +53,11 @@ def _read_json(path: Path) -> dict:
     return value
 
 
-def _git_path(root: Path, option: str) -> Path:
-    result = subprocess.run(["git", "rev-parse", option], cwd=root,
+def _git_path(root: Path, *options: str) -> Path:
+    result = subprocess.run(["git", "rev-parse", *options], cwd=root,
                             text=True, encoding="utf-8", capture_output=True, check=False)
     if result.returncode:
-        raise PolicyError(f"cannot resolve Git path {option}: {result.stderr.strip()}")
+        raise PolicyError(f"cannot resolve Git path {options}: {result.stderr.strip()}")
     path = Path(result.stdout.strip())
     return (root / path).resolve() if not path.is_absolute() else path.resolve()
 
@@ -77,7 +68,7 @@ def _active_hooks_dir(root: Path) -> Path:
     if configured.returncode == 0:
         path = Path(configured.stdout.strip())
         return (root / path).resolve() if not path.is_absolute() else path.resolve()
-    return _git_path(root, "--git-path hooks")
+    return _git_path(root, "--git-path", "hooks")
 
 
 def _assert_managed_path(path: Path, roots: tuple[Path, ...]) -> None:
@@ -189,136 +180,30 @@ def _agent_removal(original: bytes, record: dict) -> bytes:
     return bom + (text[:start] + text[end:]).encode("utf-8")
 
 
-def _settings_bytes(original: bytes | None, entry: dict, operation: str,
-                    *, installed: bool = False,
-                    created_file: bool | None = None) -> tuple[bytes | None, bool, bool]:
-    created = original is None if created_file is None else created_file
-    settings = {} if original is None else _read_json_bytes(original, "Claude settings")
-    hooks = settings.get("hooks", {})
-    if not isinstance(hooks, dict):
-        raise PolicyError("Claude settings hooks must be an object")
-    pre_tool = hooks.get("PreToolUse", [])
-    if not isinstance(pre_tool, list):
-        raise PolicyError("Claude settings hooks.PreToolUse must be an array")
-    for index, group in enumerate(pre_tool):
-        if (not isinstance(group, dict) or not isinstance(group.get("hooks", []), list) or
-                any(not isinstance(hook, dict) for hook in group.get("hooks", []))):
-            raise PolicyError(f"Claude settings hooks.PreToolUse[{index}] is malformed; preserving settings")
-    if operation == "install":
-        exact = [group for group in pre_tool if isinstance(group, dict) and
-                 any(isinstance(hook, dict) and hook.get("command") == CLAUDE_HOOK_COMMAND
-                     for hook in group.get("hooks", []))]
-        if exact:
-            if entry in exact:
-                return original, False, created
-            raise PolicyError("Claude settings already contain a different policy hook; preserving settings")
-        pre_tool.append(entry)
-        hooks["PreToolUse"] = pre_tool
-        settings["hooks"] = hooks
-        return _dump_settings(settings, original), True, created
-    if not installed:
-        return original, False, created
-    found = False
-    filtered = []
-    for group in pre_tool:
-        if group == entry:
-            found = True
+def _legacy_settings(root, manifest, roots):
+    """Remove only unchanged PreToolUse entries installed by older releases."""
+    for key, filename in (("claude_hook", ".claude/settings.json"), ("codex_hook", ".codex/hooks.json")):
+        record = manifest.get(key)
+        path = root / filename
+        if not record or not record["installed"]:
             continue
-        filtered.append(group)
-    if not found:
-        raise PolicyError("managed Claude hook was edited or removed; preserving installed files")
-    hooks["PreToolUse"] = filtered
-    if not filtered:
-        hooks.pop("PreToolUse", None)
-    if not hooks:
-        settings.pop("hooks", None)
-    else:
-        settings["hooks"] = hooks
-    if not settings and created:
-        return None, True, created
-    return _dump_settings(settings, original), True, created
-
-
-def _dump_settings(settings: dict, original: bytes | None) -> bytes:
-    bom = b"\xef\xbb\xbf" if original is not None and original.startswith(b"\xef\xbb\xbf") else b""
-    return bom + (json.dumps(settings, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-
-
-def _read_json_bytes(content: bytes, label: str) -> dict:
-    try:
-        value = json.loads(content.decode("utf-8-sig"), object_pairs_hook=_json_object)
-    except (UnicodeError, ValueError) as exc:
-        raise PolicyError(f"{label}: {exc}") from exc
-    if not isinstance(value, dict):
-        raise PolicyError(f"{label}: expected an object")
-    return value
-
-
-def _agent_entry() -> dict:
-    return {"matcher": "Bash", "hooks": [{
-        "type": "command", "command": CLAUDE_HOOK_COMMAND,
-        "timeout": 10, "onFailure": "block",
-    }]}
-
-
-def _codex_agent_entry() -> dict:
-    return {"matcher": "^Bash$", "hooks": [{
-        "type": "command", "command": CODEX_HOOK_COMMAND,
-        "commandWindows": CODEX_HOOK_COMMAND_WINDOWS,
-        "timeout": 10, "statusMessage": "Checking naming policy",
-    }]}
-
-
-def _codex_hooks_bytes(original: bytes | None, entry: dict, operation: str,
-                       *, installed: bool = False,
-                       created_file: bool | None = None) -> tuple[bytes | None, bool, bool]:
-    created = original is None if created_file is None else created_file
-    settings = {} if original is None else _read_json_bytes(original, "Codex hooks")
-    hooks = settings.get("hooks", {})
-    if not isinstance(hooks, dict):
-        raise PolicyError("Codex hooks hooks must be an object")
-    pre_tool = hooks.get("PreToolUse", [])
-    if not isinstance(pre_tool, list):
-        raise PolicyError("Codex hooks hooks.PreToolUse must be an array")
-    for index, group in enumerate(pre_tool):
-        if (not isinstance(group, dict) or not isinstance(group.get("hooks", []), list) or
-                any(not isinstance(hook, dict) for hook in group.get("hooks", []))):
-            raise PolicyError(f"Codex hooks PreToolUse[{index}] is malformed; preserving settings")
-    if operation == "install":
-        exact = [group for group in pre_tool if isinstance(group, dict) and
-                 any(isinstance(hook, dict) and
-                     (hook.get("command") == CODEX_HOOK_COMMAND or
-                      hook.get("commandWindows") == CODEX_HOOK_COMMAND_WINDOWS)
-                     for hook in group.get("hooks", []))]
-        if exact:
-            if entry in exact:
-                return original, False, created
-            raise PolicyError("Codex hooks already contain a different policy hook; preserving settings")
-        pre_tool.append(entry)
-        hooks["PreToolUse"] = pre_tool
-        settings["hooks"] = hooks
-        return _dump_settings(settings, original), True, created
-    if not installed:
-        return original, False, created
-    found = False
-    filtered = []
-    for group in pre_tool:
-        if group == entry:
-            found = True
+        _assert_managed_path(path, roots)
+        if not path.exists():
             continue
-        filtered.append(group)
-    if not found:
-        raise PolicyError("managed Codex hook was edited or removed; preserving installed files")
-    hooks["PreToolUse"] = filtered
-    if not filtered:
-        hooks.pop("PreToolUse", None)
-    if not hooks:
-        settings.pop("hooks", None)
-    else:
-        settings["hooks"] = hooks
-    if not settings and created:
-        return None, True, created
-    return _dump_settings(settings, original), True, created
+        settings = _read_json(path)
+        hooks = settings.get("hooks")
+        groups = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
+        if not isinstance(groups, list) or groups.count(record["entry"]) != 1:
+            raise PolicyError(f"managed agent hook changed: {path}; preserving settings")
+        groups.remove(record["entry"])
+        if not groups:
+            del hooks["PreToolUse"]
+        if not hooks:
+            del settings["hooks"]
+        data = (json.dumps(settings, ensure_ascii=False, indent=2) + "\n").encode()
+        if not settings and record.get("created_file"):
+            data = None
+        yield path, data, stat.S_IMODE(path.stat().st_mode)
 
 
 def _load_manifest(path: Path) -> dict | None:
@@ -330,7 +215,7 @@ def _load_manifest(path: Path) -> dict | None:
     return manifest
 
 
-def _install(root: Path, source: Path, *, claude: bool, codex: bool = False) -> None:
+def _install(root: Path, source: Path) -> None:
     git_dir = _git_path(root, "--git-dir")
     manifest_path = git_dir / MANIFEST_NAME
     _assert_managed_path(manifest_path, (root, git_dir))
@@ -389,68 +274,51 @@ def _install(root: Path, source: Path, *, claude: bool, codex: bool = False) -> 
     if agents_record is None or agents_content != agents_original:
         plans[agents_path] = (agents_content, 0o644)
 
-    hook_record = None if previous is None else previous.get("git_hook")
     hook_dir = _active_hooks_dir(root)
-    hook_path = hook_dir / "commit-msg"
-    _assert_managed_path(hook_path, roots)
-    if hook_record is not None and Path(hook_record["path"]).resolve() != hook_path:
-        raise PolicyError("Git hooks path changed since installation; preserving hooks")
-    backup_path = Path(hook_record["backup"]) if hook_record else hook_dir / "commit-msg.policy-original"
-    _assert_managed_path(backup_path, roots)
-    hook_content = (root_source / "scripts/policy/commit-msg").read_bytes()
-    had_original = bool(hook_record and hook_record["had_original"])
-    old_mode = hook_record.get("original_mode") if hook_record else None
-    if hook_record:
-        if not hook_path.is_file() or _sha(hook_path.read_bytes()) not in {hook_record["wrapper_sha256"], _sha(hook_content)}:
-            raise PolicyError(f"managed Git hook was edited: {hook_path}; preserving it")
-        if had_original and not backup_path.is_file():
-            raise PolicyError(f"preserved Git hook backup is missing: {backup_path}")
-    elif hook_path.exists():
-        if not hook_path.is_file() or hook_path.is_symlink():
-            raise PolicyError(f"cannot safely wrap existing Git hook: {hook_path}")
-        if backup_path.exists():
-            raise PolicyError(f"Git hook backup path already exists: {backup_path}")
-        had_original = True
-        old_mode = stat.S_IMODE(hook_path.stat().st_mode)
-        plans[backup_path] = (hook_path.read_bytes(), old_mode)
-    plans[hook_path] = (hook_content, 0o755)
-    new_hook_record = {"path": str(hook_path), "backup": str(backup_path),
-                       "had_original": had_original, "original_mode": old_mode,
-                       "wrapper_sha256": _sha(hook_content)}
+    hook_records = {}
+    for key, name in (("git_hook", "commit-msg"), ("pre_push_hook", "pre-push")):
+        hook_record = (previous or {}).get(key)
+        hook_path = hook_dir / name
+        _assert_managed_path(hook_path, roots)
+        if hook_record is not None and Path(hook_record["path"]).resolve() != hook_path:
+            raise PolicyError("Git hooks path changed since installation; preserving hooks")
+        backup_path = Path(hook_record["backup"]) if hook_record else hook_dir / f"{name}.policy-original"
+        _assert_managed_path(backup_path, roots)
+        hook_content = (root_source / "scripts/policy" / name).read_bytes()
+        had_original = bool(hook_record and hook_record["had_original"])
+        old_mode = hook_record.get("original_mode") if hook_record else None
+        if hook_record:
+            if not hook_path.is_file() or _sha(hook_path.read_bytes()) not in {hook_record["wrapper_sha256"], _sha(hook_content)}:
+                raise PolicyError(f"managed Git hook was edited: {hook_path}; preserving it")
+            if had_original and not backup_path.is_file():
+                raise PolicyError(f"preserved Git hook backup is missing: {backup_path}")
+        elif hook_path.exists():
+            if not hook_path.is_file() or hook_path.is_symlink():
+                raise PolicyError(f"cannot safely wrap existing Git hook: {hook_path}")
+            if backup_path.exists():
+                raise PolicyError(f"Git hook backup path already exists: {backup_path}")
+            had_original = True
+            old_mode = stat.S_IMODE(hook_path.stat().st_mode)
+            plans[backup_path] = (hook_path.read_bytes(), old_mode)
+        plans[hook_path] = (hook_content, 0o755)
+        hook_records[key] = {"path": str(hook_path), "backup": str(backup_path),
+                           "had_original": had_original, "original_mode": old_mode,
+                           "wrapper_sha256": _sha(hook_content)}
 
-    agent_record_new = None if previous is None else previous.get("claude_hook")
-    codex_record_new = None if previous is None else previous.get("codex_hook")
-    if claude:
-        entry = _agent_entry()
-        settings_path = root / ".claude" / "settings.json"
-        _assert_managed_path(settings_path, roots)
-        settings_original = settings_path.read_bytes() if settings_path.exists() else None
-        installed = False if agent_record_new is None else agent_record_new["installed"]
-        settings_content, did_install, created = _settings_bytes(
-            settings_original, entry, "install", installed=installed)
-        if settings_content != settings_original:
-            plans[settings_path] = (settings_content, 0o644)
-        agent_record_new = {"path": str(settings_path.relative_to(root)), "entry": entry,
-                            "installed": did_install or installed,
-                            "created_file": created or bool(agent_record_new and agent_record_new.get("created_file"))}
-    if codex:
-        entry = _codex_agent_entry()
-        hooks_path = root / ".codex" / "hooks.json"
-        _assert_managed_path(hooks_path, roots)
-        hooks_original = hooks_path.read_bytes() if hooks_path.exists() else None
-        installed = False if codex_record_new is None else codex_record_new["installed"]
-        hooks_content, did_install, created = _codex_hooks_bytes(
-            hooks_original, entry, "install", installed=installed)
-        if hooks_content != hooks_original:
-            plans[hooks_path] = (hooks_content, 0o644)
-        codex_record_new = {"path": str(hooks_path.relative_to(root)), "entry": entry,
-                            "installed": did_install or installed,
-                            "created_file": created or bool(codex_record_new and codex_record_new.get("created_file"))}
+    for path, data, mode in _legacy_settings(root, previous or {}, roots):
+        plans[path] = (data, mode)
+    for relative in ("scripts/policy/agent_hook.py", "scripts/policy/agent-hook.sh"):
+        if relative in old_files:
+            target = root / relative
+            _assert_managed_path(target, roots)
+            if target.exists():
+                if _sha(target.read_bytes()) != old_files[relative]["sha256"]:
+                    raise PolicyError(f"managed file was edited: {target}; preserving it")
+                plans[target] = (None, None)
 
     new_manifest = {
         "format_version": 1, "files": new_files, "seeded_files": seeded,
-        "agents_reference": agents_new_record, "git_hook": new_hook_record,
-        "claude_hook": agent_record_new, "codex_hook": codex_record_new,
+        "agents_reference": agents_new_record, **hook_records,
     }
     manifest_content = (json.dumps(new_manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     plans[manifest_path] = (manifest_content, 0o600)
@@ -458,10 +326,6 @@ def _install(root: Path, source: Path, *, claude: bool, codex: bool = False) -> 
     print(f"Installed naming policy in {root}")
     print("Updated common policy and generated policy/NAMING.md")
     print("Preserved local policy configuration in policy/local.json")
-    if claude:
-        print("Installed optional Claude Code PreToolUse hook")
-    if codex:
-        print("Installed optional Codex PreToolUse hook")
 
 
 def _uninstall(root: Path) -> None:
@@ -498,8 +362,9 @@ def _uninstall(root: Path) -> None:
         elif agent_record.get("created_file"):
             changes.append((agents_path, None, None))
 
-    hook = manifest.get("git_hook")
-    if hook:
+    for hook in (manifest.get("git_hook"), manifest.get("pre_push_hook")):
+        if not hook:
+            continue
         hook_path = Path(hook["path"])
         backup_path = Path(hook["backup"])
         _assert_managed_path(hook_path, roots)
@@ -514,35 +379,7 @@ def _uninstall(root: Path) -> None:
         else:
             changes.append((hook_path, None, None))
 
-    agent = manifest.get("claude_hook")
-    if agent:
-        settings_path = root / Path(agent["path"])
-        _assert_managed_path(settings_path, roots)
-        if settings_path.exists():
-            settings_content, _, _ = _settings_bytes(
-                settings_path.read_bytes(), agent["entry"], "uninstall",
-                installed=agent["installed"], created_file=agent.get("created_file", False))
-            if settings_content != settings_path.read_bytes():
-                if settings_content is None and agent.get("created_file"):
-                    changes.append((settings_path, None, None))
-                elif settings_content is not None:
-                    changes.append((settings_path, settings_content, stat.S_IMODE(settings_path.stat().st_mode)))
-
-    codex_agent = manifest.get("codex_hook")
-    if codex_agent:
-        hooks_path = root / Path(codex_agent["path"])
-        _assert_managed_path(hooks_path, roots)
-        if hooks_path.exists():
-            hooks_content, _, _ = _codex_hooks_bytes(
-                hooks_path.read_bytes(), codex_agent["entry"], "uninstall",
-                installed=codex_agent["installed"],
-                created_file=codex_agent.get("created_file", False))
-            if hooks_content != hooks_path.read_bytes():
-                if hooks_content is None and codex_agent.get("created_file"):
-                    changes.append((hooks_path, None, None))
-                elif hooks_content is not None:
-                    changes.append((hooks_path, hooks_content, stat.S_IMODE(hooks_path.stat().st_mode)))
-
+    changes.extend(_legacy_settings(root, manifest, roots))
     changes.append((manifest_path, None, None))
     _apply_changes(changes, roots)
     print(f"Uninstalled naming policy from {root}")
@@ -553,20 +390,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="target Git repository")
     parser.add_argument("--uninstall", action="store_true")
-    parser.add_argument("--agent-hook", choices=("claude", "codex"), action="append",
-                        help="optionally install an agent PreToolUse hook; repeat to install both")
     args = parser.parse_args(argv)
     try:
         root = repository_root(args.project.resolve())
         source = Path(__file__).resolve().parents[2]
         if args.uninstall:
-            if args.agent_hook:
-                raise PolicyError("--agent-hook cannot be combined with --uninstall")
             _uninstall(root)
         else:
-            selected_hooks = set(args.agent_hook or ())
-            _install(root, source, claude="claude" in selected_hooks,
-                     codex="codex" in selected_hooks)
+            _install(root, source)
     except (PolicyError, OSError, UnicodeError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

@@ -4,7 +4,44 @@
 
 もともとはSkillを責務と依存関係で分けるアーキテクチャの導入を試すために作りました。現在は、その設計を土台に、複数のプロジェクトで再利用できるSkillと導入手順を整備しています。あわせて、利用先へ導入できるコミット件名・PRタイトル・ブランチ名の共通命名規約も管理しています。
 
-## Skillの導入
+## リポジトリ単位での導入（APM 1.0.2）
+
+利用先のルートで実行する．以下は配布後の例．`<tag>` は公開済みの固定タグに置換する．
+
+```sh
+apm install "tikuwabuoden/skill-architecture#<tag>" --target codex,claude --skill implement-feature
+apm install --frozen
+```
+
+- 全件導入する場合は --skill implement-feature --skill fix-bug --skill create-github-issue --skill explain-implementation を指定する．指定を省くとClaude側でプラグインとして導入される場合がある．
+- 個別削除は apm.yml の skills から対象を除き apm install を実行する．最後の1件は命名規約を先に解除してから `apm uninstall tikuwabuoden/skill-architecture` で解除する．更新はタグを変更して apm install を実行する．
+- apm.yml と apm.lock.yaml を管理し，生成されたSkillと apm_modules はコミットしない．既存の独自Skillを除外しないよう生成ディレクトリだけをignoreする．.gitignore と .gitattributes の差分も確認する．
+- 新しい環境ではセッション開始前に apm install --frozen で復元し，内部参照に必要な apm_modules を保持する．クラウドの自動復元は別途設定が必要．
+- 命名規約とHookは後述の既存手順で任意導入する．APMの動作確認は python tests/apm_smoke.py で一時ディレクトリ内で行える．
+
+### APMで取得した命名規約を使う場合
+
+Skillだけならこの設定は不要．命名規約には既存のインストーラーを使い，利用先の設定と既存Hookを引き継ぐ．APMのインストールや更新だけではHookを有効にしない．
+
+利用先の `apm.yml` の `scripts` に必要な行を一度追加する．既存の定義は残す．以下はGitHubから標準の配置先に取得した場合の例．Python 3.10以上を使い，Windowsでは必要に応じて `python` を `py -3`，macOS・Linuxでは `python3` に置き換える．
+
+```yaml
+scripts:
+  naming: python -B apm_modules/tikuwabuoden/skill-architecture/scripts/policy/install.py
+  naming-remove: python -B apm_modules/tikuwabuoden/skill-architecture/scripts/policy/install.py --uninstall
+```
+
+| 操作 | Windows・macOS・Linux共通 |
+| --- | --- |
+| 命名規約・Git Hook・PRの自動補完を導入 | `apm run naming` |
+| 更新 | パッケージ更新後に導入時のコマンドを再実行 |
+| 解除 | `apm run naming-remove` の成功後にパッケージを解除し，追加したscriptsだけを取り除く |
+
+旧版の `naming-hooks` 定義は削除してください．更新時は旧版が登録した命名用AI Hookを解除します．旧版で `--git-path hooks` という名前のディレクトリが作成された場合は，旧版で解除してから更新します．
+
+配布元のテストは `python tests/apm_policy_smoke.py` で実行する．一時リポジトリでローカル配布を検証するため，リモート配布や実際のエージェント起動は含まない．
+
+## Skillの導入（従来のリンク方式）
 
 Skillは特定のAIエージェントに限定せず再利用することを目指しています。以下は、現在用意しているCodex向けの導入手順です。他のエージェントで利用する場合は、そのエージェントのSkill探索先と内部Skillの読み込み方法に合わせて導入してください。
 
@@ -116,25 +153,11 @@ Windows:
 ../skill-architecture/scripts/install-policy.ps1 -Project .
 ```
 
-パスはこのリポジトリをcloneした場所に合わせてください。既定ではGitの`commit-msg` hook、共通設定、利用先設定例、生成文書、PRのCIを導入し、`AGENTS.md`へ生成文書の参照を追加します。利用先のscope設定は`policy/local.json`で編集します。共通設定の変更を取り込む場合は、clone先を更新してinstallを再実行します。利用先の設定と既存hookは引き継ぎます。
+各cloneで導入コマンドを実行すると，Gitの `commit-msg` と `pre-push` が有効になります．設定，生成文書，PR補完用workflowと `AGENTS.md` の参照をリポジトリで共有します．scopeの設定は `policy/local.json` に記載します．
 
-Claude CodeとCodexの`PreToolUse` hookは任意です。ポリシーに関わるBashコマンドを実行前に同じ判定ロジックで検証・補完します。
+PRタイトルの書式は `policy/NAMING.md` を参照します．ActionsはPR作成時にIssue番号を補完します．命名規則のCI検査は行いません．旧版の命名用必須チェックがある場合は，更新前に必須設定を外してください．
 
-```sh
-sh ../skill-architecture/scripts/install-policy.sh --project . --agent-hook claude
-sh ../skill-architecture/scripts/install-policy.sh --project . --agent-hook codex
-sh ../skill-architecture/scripts/install-policy.sh --project . --agent-hook claude --agent-hook codex
-```
-
-```powershell
-../skill-architecture/scripts/install-policy.ps1 -Project . -ClaudeHook
-../skill-architecture/scripts/install-policy.ps1 -Project . -CodexHook
-../skill-architecture/scripts/install-policy.ps1 -Project . -ClaudeHook -CodexHook
-```
-
-Codexのproject hookは初回に信頼確認が必要です。Codexで`/hooks`を開き、導入した命名規約hookを確認して信頼してください。
-
-解除時は利用先リポジトリで`--uninstall`または`-Uninstall`を付けます。導入したmanagedファイルを利用先で編集した場合は、それを保持して解除を止めます。ファイルを退避してから解除してください。GitHubの必須チェック設定は別途管理者が設定します。
+解除時は利用先リポジトリで`--uninstall`または`-Uninstall`を付けます。導入したmanagedファイルを利用先で編集した場合は、それを保持して解除を止めます。ファイルを退避してから解除してください。
 
 ## 中間JSONの扱いと図解の制約
 

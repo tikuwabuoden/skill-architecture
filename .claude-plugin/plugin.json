@@ -1,0 +1,10 @@
+{
+  "name": "skill-architecture",
+  "description": "Reusable development workflows",
+  "skills": [
+    "./skills/workflows/create-github-issue",
+    "./skills/workflows/explain-implementation",
+    "./skills/workflows/fix-bug",
+    "./skills/workflows/implement-feature"
+  ]
+}

@@ -1,14 +1,15 @@
-"""Entrypoints called by Git and optional agent hooks."""
+"""Entrypoints called by Git hooks."""
 
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
 
 from policy import PolicyError, load_policy
-from rules import complete_commit_message, validate_branch
+from rules import complete_commit_message, extract_branch_issue, validate_branch
 
 
 def repository_root(cwd: Path | None = None) -> Path:
@@ -27,15 +28,34 @@ def load_repository_policy(root: Path) -> dict:
     return load_policy(shared, local if local.is_file() else None)
 
 
-def branch_issue(root: Path, policy: dict, *, allow_permanent: bool = True) -> str | None:
+def branch_issue(root: Path, policy: dict) -> str | None:
     result = subprocess.run(
         ["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=root,
         text=True, encoding="utf-8", capture_output=True, check=False,
     )
     if result.returncode:
-        raise PolicyError("cannot read the current branch (detached HEAD)")
-    match = validate_branch(result.stdout.strip(), policy, allow_permanent=allow_permanent)
-    return match.group("issue") if match is not None else None
+        return None
+    return extract_branch_issue(result.stdout.strip(), policy)
+
+
+def pre_push(root: Path, policy: dict, remote: str, url: str) -> int:
+    updates = sys.stdin.buffer.read()
+    for line in updates.splitlines():
+        local_ref, _, destination, _ = line.split()
+        if local_ref != b"(delete)" and destination.startswith(b"refs/heads/"):
+            validate_branch(destination.removeprefix(b"refs/heads/").decode(), policy)
+
+    # An existing hook must receive the same ref updates and arguments.
+    result = subprocess.run(["git", "rev-parse", "--git-path", "hooks/pre-push.policy-original"],
+                            cwd=root, text=True, capture_output=True, check=True)
+    original = root / result.stdout.strip()
+    if original.is_file() and os.access(original, os.X_OK):
+        # Git for Windows uses its shell to dispatch executable scripts.
+        command = [str(original), remote, url]
+        if os.name == "nt":
+            command = ["sh", "-c", 'exec "$@"', "pre-push", *command]
+        return subprocess.run(command, cwd=root, input=updates, check=False).returncode
+    return 0
 
 
 def process_commit_message(message_path: Path, root: Path) -> str:
@@ -63,15 +83,20 @@ def main(argv: list[str] | None = None) -> int:
     branch = subparsers.add_parser("check-branch")
     branch.add_argument("branch_name")
     branch.add_argument("--source", action="store_true", help="disallow permanent-branch exceptions")
+    push = subparsers.add_parser("pre-push")
+    push.add_argument("remote")
+    push.add_argument("url")
     args = parser.parse_args(argv)
     try:
         root = repository_root()
         policy = load_repository_policy(root)
+        if args.command == "pre-push":
+            return pre_push(root, policy, args.remote, args.url)
         if args.command == "commit-msg":
             process_commit_message(args.message_file, root)
         else:
             validate_branch(args.branch_name, policy, allow_permanent=not args.source)
-    except (PolicyError, OSError) as exc:
+    except (PolicyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"policy hook: {exc}", file=sys.stderr)
         return 1
     return 0

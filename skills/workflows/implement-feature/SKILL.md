@@ -13,12 +13,12 @@ description: 既存のソフトウェアリポジトリへ機能を追加また�
 
 実体ディレクトリを基準に、次の内部Capabilityを最後まで読み、各指示に従う。
 
-- `../../capabilities/analyze-codebase/SKILL.md`
-- `../../capabilities/assess-change-impact/SKILL.md`
-- `../../capabilities/plan-code-change/SKILL.md`
-- `../../capabilities/render-markdown/SKILL.md`
-- `../../capabilities/implement-code-change/SKILL.md`
-- `../../capabilities/verify-code-change/SKILL.md`
+- [analyze-codebase](../../capabilities/analyze-codebase/SKILL.md)
+- [assess-change-impact](../../capabilities/assess-change-impact/SKILL.md)
+- [plan-code-change](../../capabilities/plan-code-change/SKILL.md)
+- [render-markdown](../../capabilities/render-markdown/SKILL.md)
+- [implement-code-change](../../capabilities/implement-code-change/SKILL.md)
+- [verify-code-change](../../capabilities/verify-code-change/SKILL.md)
 
 同名のSkillをCodexのSkill一覧から探したり、ユーザー向けSkillとして起動したりしない。Capabilityの責務をこのWorkflow内で重複して定義しない。必要なファイルが存在しない、または読めない場合は、そのパスを報告して停止する。
 
