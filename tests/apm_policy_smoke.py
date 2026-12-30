@@ -37,7 +37,6 @@ class PolicyDistribution(unittest.TestCase):
             installer = "python -B apm_modules/_local/package/scripts/policy/install.py"
             manifest = root / "apm.yml"
             scripts = ("scripts:\n  naming: " + installer +
-                       "\n  naming-hooks: " + installer + " --agent-hook claude --agent-hook codex" +
                        "\n  naming-remove: " + installer + " --uninstall")
             manifest.write_text(manifest.read_text(encoding="utf-8").replace("scripts: {}", scripts),
                                 encoding="utf-8")
@@ -54,9 +53,9 @@ class PolicyDistribution(unittest.TestCase):
             local.write_bytes(local.read_bytes() + b"\n")
             expected = local.read_bytes()
             for _ in range(2):
-                run("apm", "run", "naming-hooks")
+                run("apm", "run", "naming")
                 for path in settings:
-                    self.assertEqual(len(json.loads(path.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]), 2)
+                    self.assertEqual(json.loads(path.read_text(encoding="utf-8")), existing)
             run("apm", "run", "naming-remove")
             self.assertEqual(hook.read_bytes(), original)
             self.assertEqual(local.read_bytes(), expected)

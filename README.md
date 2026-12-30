@@ -28,18 +28,16 @@ Skillだけならこの設定は不要．命名規約には既存のインスト
 ```yaml
 scripts:
   naming: python -B apm_modules/tikuwabuoden/skill-architecture/scripts/policy/install.py
-  naming-hooks: python -B apm_modules/tikuwabuoden/skill-architecture/scripts/policy/install.py --agent-hook claude --agent-hook codex
   naming-remove: python -B apm_modules/tikuwabuoden/skill-architecture/scripts/policy/install.py --uninstall
 ```
 
 | 操作 | Windows・macOS・Linux共通 |
 | --- | --- |
-| 命名規約・commit-msg・CIを導入 | `apm run naming` |
-| Agent Hookも導入 | `apm run naming-hooks`．片方だけなら不要な `--agent-hook 名前` を設定から外して実行 |
+| 命名規約・Git Hook・PRの自動補完を導入 | `apm run naming` |
 | 更新 | パッケージ更新後に導入時のコマンドを再実行 |
 | 解除 | `apm run naming-remove` の成功後にパッケージを解除し，追加したscriptsだけを取り除く |
 
-CodexのHookは初回の信頼確認が必要．設定からオプションを省いても導入済みHookは解除されない．構成を減らす場合は解除後に再導入する．旧版で `--git-path hooks` という名前のディレクトリが作成された場合は，旧版で解除してから更新する．
+旧版の `naming-hooks` 定義は削除してください．更新時は旧版が登録した命名用AI Hookを解除します．旧版で `--git-path hooks` という名前のディレクトリが作成された場合は，旧版で解除してから更新します．
 
 配布元のテストは `python tests/apm_policy_smoke.py` で実行する．一時リポジトリでローカル配布を検証するため，リモート配布や実際のエージェント起動は含まない．
 
@@ -155,25 +153,11 @@ Windows:
 ../skill-architecture/scripts/install-policy.ps1 -Project .
 ```
 
-パスはこのリポジトリをcloneした場所に合わせてください。既定ではGitの`commit-msg` hook、共通設定、利用先設定例、生成文書、PRのCIを導入し、`AGENTS.md`へ生成文書の参照を追加します。利用先のscope設定は`policy/local.json`で編集します。共通設定の変更を取り込む場合は、clone先を更新してinstallを再実行します。利用先の設定と既存hookは引き継ぎます。
+各cloneで導入コマンドを実行すると，Gitの `commit-msg` と `pre-push` が有効になります．設定，生成文書，PR補完用workflowと `AGENTS.md` の参照をリポジトリで共有します．scopeの設定は `policy/local.json` に記載します．
 
-Claude CodeとCodexの`PreToolUse` hookは任意です。ポリシーに関わるBashコマンドを実行前に同じ判定ロジックで検証・補完します。
+PRタイトルの書式は `policy/NAMING.md` を参照します．ActionsはPR作成時にIssue番号を補完します．命名規則のCI検査は行いません．旧版の命名用必須チェックがある場合は，更新前に必須設定を外してください．
 
-```sh
-sh ../skill-architecture/scripts/install-policy.sh --project . --agent-hook claude
-sh ../skill-architecture/scripts/install-policy.sh --project . --agent-hook codex
-sh ../skill-architecture/scripts/install-policy.sh --project . --agent-hook claude --agent-hook codex
-```
-
-```powershell
-../skill-architecture/scripts/install-policy.ps1 -Project . -ClaudeHook
-../skill-architecture/scripts/install-policy.ps1 -Project . -CodexHook
-../skill-architecture/scripts/install-policy.ps1 -Project . -ClaudeHook -CodexHook
-```
-
-Codexのproject hookは初回に信頼確認が必要です。Codexで`/hooks`を開き、導入した命名規約hookを確認して信頼してください。
-
-解除時は利用先リポジトリで`--uninstall`または`-Uninstall`を付けます。導入したmanagedファイルを利用先で編集した場合は、それを保持して解除を止めます。ファイルを退避してから解除してください。GitHubの必須チェック設定は別途管理者が設定します。
+解除時は利用先リポジトリで`--uninstall`または`-Uninstall`を付けます。導入したmanagedファイルを利用先で編集した場合は、それを保持して解除を止めます。ファイルを退避してから解除してください。
 
 ## 中間JSONの扱いと図解の制約
 

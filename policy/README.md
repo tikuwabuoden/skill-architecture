@@ -2,7 +2,7 @@
 
 機械で検証できる規則は`shared.json`を正本とし、利用先の設定は`local.json`に分離します。`NAMING.md`は設定から生成するagent・人向けの文書です。直接編集せず、設定を変更して再生成してください。
 
-Workflow用Skillのinstallと規約のinstallは別々です。規約のinstallは対象のGitリポジトリに設定、生成文書、Git hook、PR用CIを追加します。Claude CodeとCodexの`PreToolUse` hookは任意です。
+Skillと命名規約は個別に導入します．Git Hookはcloneごとに有効化が必要です．
 
 ## ファイルと責務
 
@@ -12,7 +12,7 @@ Workflow用Skillのinstallと規約のinstallは別々です。規約のinstall�
 | `local.json` | このリポジトリのscope許可一覧と意味判断の指示 |
 | `local.example.json` | 他の利用先向けの設定例。読み込み時に自動採用しない |
 | `NAMING.md` | このリポジトリ向けの生成文書 |
-| `../scripts/policy/policy.py` | 設定の読み込み・検証・合成。後続のhook・CIでも利用する共通処理 |
+| `../scripts/policy/policy.py` | 設定の読み込み・検証・合成。後続のGit Hookでも利用する共通処理 |
 | `../scripts/policy/generate_docs.py` | 文書生成と生成済み文書の整合確認 |
 | `../scripts/policy/install.py` | Gitリポジトリへの導入・更新・解除 |
 
@@ -42,9 +42,6 @@ Python 3.10以上とGitを使い、規約を導入するGitリポジトリを指
 
 ```sh
 sh ../skill-architecture/scripts/install-policy.sh --project /path/to/project
-sh ../skill-architecture/scripts/install-policy.sh --project /path/to/project --agent-hook claude
-sh ../skill-architecture/scripts/install-policy.sh --project /path/to/project --agent-hook codex
-sh ../skill-architecture/scripts/install-policy.sh --project /path/to/project --agent-hook claude --agent-hook codex
 sh ../skill-architecture/scripts/install-policy.sh --project /path/to/project --uninstall
 ```
 
@@ -52,21 +49,18 @@ WindowsではPowerShell版を使います。
 
 ```powershell
 ../skill-architecture/scripts/install-policy.ps1 -Project C:\path\to\project
-../skill-architecture/scripts/install-policy.ps1 -Project C:\path\to\project -ClaudeHook
-../skill-architecture/scripts/install-policy.ps1 -Project C:\path\to\project -CodexHook
-../skill-architecture/scripts/install-policy.ps1 -Project C:\path\to\project -ClaudeHook -CodexHook
 ../skill-architecture/scripts/install-policy.ps1 -Project C:\path\to\project -Uninstall
 ```
 
 targetに既存の`policy/local.json`があれば保持します。ない場合は`local.example.json`を初期設定としてコピーします。共通設定、生成文書、スクリプト、workflow、`AGENTS.md`の管理参照はinstall manifestに記録します。再installでは利用先設定を使って文書を生成し、共通ファイルだけを更新します。
 
-既存のGit `commit-msg` hookがあればバックアップして呼び出しを維持します。hook失敗時は命名規約の検証を続けずコミットを拒否します。`core.hooksPath`がリポジトリとGitディレクトリの外を指す場合、安全に解除できないためinstallを拒否します。既存のClaude設定とCodexの`.codex/hooks.json`はJSONとして読み、ほかのキーとhookを保って任意の`PreToolUse` entryを追加します。Codexのproject hookは、Codexで信頼確認してから実行されます。
+既存の `commit-msg` と `pre-push` は退避して呼び出し，解除時に復元します．更新時には旧版が登録した命名用AI Hookだけを外します．
 
 uninstallは、このinstallが管理し変更されていないファイルだけを解除します。利用先で管理ファイルが編集または削除されている場合は、何も部分削除せず理由を返します。利用先固有の`policy/local.json`は常に保護し、install時に作った初期設定は未編集なら解除します。既存hookはinstall中の編集も含めて元の位置へ戻します。
 
-CIではPR作成・更新・タイトルまたは本文の編集時に、PR内のコミット件名とPRタイトル・本文を検証します。ブランチ名の命名違反ではCIを失敗させません。命名規約の形式に一致するブランチからissue番号を取得できる場合だけ、タイトルと本文の参照が同じ番号であることを求めます。形式に一致しない名前では番号を推測しません。過去コミットのissue番号は現在のブランチ番号へ変更しません。検証はローカルのclone先パスに依存せず、GitHub Actionsから呼び出します。必須チェックの設定はGitHub管理者が行います。
+Gitの `commit-msg` でコミット件名を検査してIssue番号を補完します．`pre-push` ではpush先のブランチ名を検査します．タグとブランチ削除は対象外です．
 
-Claude CodeとCodexのagent hookは、`git switch -c NAME [START_POINT]`、`git checkout -b NAME [START_POINT]`、`gh pr create`の明示的なタイトルと本文または本文ファイルを実行前に検証します。シェルの複合コマンド、展開、対話形式、未対応の引数、必要な値を取得できない形式は理由を付けて拒否します。
+PRタイトルの書式は `NAMING.md` を参照します．GitHub ActionsはPR作成時だけ動き，命名検査は行いません．標準の `type/番号-説明` から番号を読み，タイトル末尾の `(#番号)` と本文の `Refs #番号` を補います．既存の末尾番号は上書きせず，別のIssueへの参照も保持します．番号を読み取れない場合は何もしません．workflowにはPRの書き込み権限が必要です．旧版の命名検査を必須にしていた場合は必須設定を解除してください．
 
 ## 利用先設定
 

@@ -1,9 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Project = (Get-Location).Path,
-    [switch]$Uninstall,
-    [switch]$ClaudeHook,
-    [switch]$CodexHook
+    [switch]$Uninstall
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,12 +19,6 @@ if ($pythonCommand) {
 }
 if ($Uninstall) {
     $pythonArguments += '--uninstall'
-}
-if ($ClaudeHook) {
-    $pythonArguments += @('--agent-hook', 'claude')
-}
-if ($CodexHook) {
-    $pythonArguments += @('--agent-hook', 'codex')
 }
 & $pythonCommand.Source @pythonArguments
 exit $LASTEXITCODE
