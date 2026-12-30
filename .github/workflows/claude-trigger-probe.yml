@@ -1,0 +1,53 @@
+name: Claude label probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: claude-label-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create a dedicated issue and send one label event
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run = os.environ["GITHUB_RUN_ID"]
+          label = "claude-task"
+          prefix = "[Claude probe #8] "
+
+          def api(path, **data):
+              command = ["gh", "api", f"repos/{repo}/{path}"]
+              if data:
+                  command.extend(["--method", "POST", "--input", "-"])
+              else:
+                  command.extend(["--paginate", "--slurp"])
+              result = subprocess.check_output(command, input=json.dumps(data).encode() if data else None)
+              response = json.loads(result)
+              return response if data else [item for page in response for item in page]
+
+          for issue in api("issues?state=open&per_page=100"):
+              if "pull_request" not in issue and issue["title"].startswith(prefix):
+                  raise SystemExit("Close the previous probe first: " + issue["html_url"])
+
+          if not any(item["name"] == label for item in api("labels?per_page=100")):
+              api("labels", name=label, color="6554C0")
+          issue = api("issues", title=prefix + run,
+                      body=f"起動確認のみ．このIssueに一度だけ CLAUDE_ACK {run} とコメントしてください．"
+                           "コード変更，PR作成，ラベル操作，別タスクの実行は不要です．")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              print(f"Probe {issue['html_url']} — expected comment: CLAUDE_ACK {run}", file=summary)
+          api(f"issues/{issue['number']}/labels", labels=[label])

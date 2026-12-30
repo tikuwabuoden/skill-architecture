@@ -1,0 +1,25 @@
+name: Claude dependency probe
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: claude-label-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: github.repository == 'tikuwabuoden/skill-architecture' && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Exercise issue dependencies with three ACK requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B experiments/claude-queue/fork_join.py
