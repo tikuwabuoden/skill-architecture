@@ -1,8 +1,7 @@
 name: Claude label probe
 
 on:
-  push:
-    branches: ['test/8-claude-label-probe']
+  workflow_dispatch:
 
 permissions:
   issues: write
@@ -13,7 +12,7 @@ concurrency:
 
 jobs:
   probe:
-    if: github.event.before == '7c29df779dc9ecb18756eb07c32ca4fa96c94936' && github.run_attempt == 1
+    if: github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
     runs-on: ubuntu-latest
     steps:
       - name: Create a dedicated issue and send one label event
