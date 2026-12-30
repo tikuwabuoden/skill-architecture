@@ -1,0 +1,95 @@
+name: Claude issue queue
+on:
+  workflow_call:
+  workflow_dispatch:
+  issues:
+    types: [opened, labeled, unlabeled, closed, reopened]
+
+permissions:
+  issues: write
+
+jobs:
+  schedule:
+    if: >-
+      vars.CLAUDE_QUEUE_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'issues' &&
+        (github.event.action == 'closed' || github.event.action == 'reopened' ||
+         github.event.action == 'opened' || startsWith(github.event.label.name, 'claude-'))))
+    concurrency:
+      group: claude-issue-queue
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch eligible issues
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          owner = repo.split("/")[0].casefold()
+          queue = "claude-queue"
+          go = "claude-go"
+          busy = {go, "claude-running"}
+          limit = 2
+
+          def api(path, method="GET", **data):
+              cmd = ["gh", "api", "--method", method, f"repos/{repo}/{path}"]
+              if method == "GET":
+                  cmd += ["--paginate", "--slurp"]
+              elif data:
+                  cmd += ["--input", "-"]
+              raw = subprocess.check_output(cmd, input=json.dumps(data).encode() if data else None)
+              result = json.loads(raw)
+              return [item for page in result for item in page] if method == "GET" else result
+
+          def states(issue):
+              return {label["name"].casefold() for label in issue["labels"]
+                      if label["name"].casefold().startswith("claude-")}
+
+          def eligible(issue):
+              return (issue["state"] == "open" and "pull_request" not in issue
+                      and issue["user"]["login"].casefold() == owner and states(issue) == {queue})
+
+          def log(message):
+              print(message, flush=True)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  print("- " + message, file=summary)
+
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              existing = {label["name"].casefold() for label in api("labels?per_page=100")}
+              for name, color in [(queue, "BFDADC"), (go, "0E8A16"), ("claude-running", "FBCA04"),
+                                  ("claude-review", "5319E7"), ("claude-blocked", "D93F0B")]:
+                  if name not in existing:
+                      api("labels", "POST", name=name, color=color)
+                      log(f"Created {name}")
+
+          issues = [i for i in api("issues?state=open&per_page=100") if "pull_request" not in i]
+          slots = limit - sum(bool(states(i) & busy) for i in issues)
+          log(f"Available slots: {max(0, slots)}")
+          for issue in sorted(issues, key=lambda i: i["number"]):
+              if slots <= 0:
+                  break
+              if not eligible(issue):
+                  continue
+              number = issue["number"]
+              path = f"issues/{number}"
+              deps = api(path + "/dependencies/blocked_by?per_page=100")
+              pending = [d["number"] for d in deps
+                         if d["state"] != "closed" or d.get("state_reason") != "completed"]
+              if pending:
+                  log(f"#{number} waiting for {pending}")
+                  continue
+              # Re-read the issue before dispatch. Reserve a slot before clearing queue.
+              current = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}"]))
+              if not eligible(current):
+                  continue
+              api(path + "/labels", "POST", labels=[go])
+              slots -= 1
+              log(f"#{number} dispatched")
+              api(path + "/labels/" + queue, "DELETE")
