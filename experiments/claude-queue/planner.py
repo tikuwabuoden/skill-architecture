@@ -1,4 +1,4 @@
-"""Offline experiment only. Never mutate GitHub or start a session."""
+"""Select eligible issues without mutating GitHub or starting sessions."""
 from dataclasses import dataclass
 
 
