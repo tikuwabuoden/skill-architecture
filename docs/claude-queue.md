@@ -2,7 +2,19 @@
 
 個人所有のリポジトリで，所有者が作成し，作業範囲を確定したIssueを対象にする．既定では停止している．
 
-## 初回設定
+## まとめて導入する場合
+
+Python 3.10以降と認証済みのGitHub CLIを使う．配布元のskill-architectureを隣にcloneし，導入したい個人リポジトリの中で実行する．
+
+```sh
+python ../skill-architecture/scripts/install-queue.py
+```
+
+配布元のHEADに固定した呼び出し用workflowをローカルに作成し，GitHub上で不足ラベルと有効化変数を設定する．既存の異なるworkflowは上書きしない．変数は即時にtrueになるため，既存のキューがある場合は注意する．workflowは通常のPRで既定ブランチに反映する．配布元自身への導入では既存の共通workflowを使う．
+
+検証用タスクを停止し，Claude GitHub Appに対象リポジトリへのアクセスを許可する．Claude Code v2.1.225以降で出力された `/schedule` の行を貼り付ける．必要に応じてタスク作成後にGitHubトリガーの追加を依頼する．保存されたトリガーと対象リポジトリを確認してからキューに入れる．[公式手順](https://code.claude.com/docs/en/routines)
+
+## 手動で設定する場合
 
 1. 検証用のClaude Label Probeを停止する．既存の別リポジトリのタスクはそのままでよい．
 2. このリポジトリではマージ後，ほかのリポジトリでは下の呼び出し元を既定ブランチに追加した後に設定する．ActionsのRepository variableに `CLAUDE_QUEUE_ENABLED` を値 `true` で追加し，キューが空の状態でActionsから手動実行する．足りないラベルが作られる．手動実行でも待機中の依頼は起動対象になる．
