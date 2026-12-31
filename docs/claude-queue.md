@@ -10,7 +10,7 @@ Python 3.10以降と認証済みのGitHub CLIを使う．配布元のskill-archi
 python ../skill-architecture/scripts/install-queue.py
 ```
 
-配布元のHEADに固定した呼び出し用workflowをローカルに作成し，GitHub上で不足ラベルと有効化変数を設定する．既存の異なるworkflowは上書きしない．変数は即時にtrueになるため，既存のキューがある場合は注意する．workflowは通常のPRで既定ブランチに反映する．配布元自身への導入では既存の共通workflowを使う．
+配布元のHEADに固定した呼び出し用workflowをローカルに作成し，GitHub上で不足ラベルと有効化変数を設定する．既存の異なるworkflowは上書きしない．リポジトリ変数 `CLAUDE_QUEUE_ENABLED` が未登録の場合のみ `true` で作成する．停止中の `false` を含め，既存の値は保持する．停止状態を維持するには変数を削除せず `false` にする．workflowは通常のPRで既定ブランチに反映する．配布元自身への導入では既存の共通workflowを使う．
 
 検証用タスクを停止し，Claude GitHub Appに対象リポジトリへのアクセスを許可する．Claude Code v2.1.225以降で出力された `/schedule` の行を貼り付ける．必要に応じてタスク作成後にGitHubトリガーの追加を依頼する．保存されたトリガーと対象リポジトリを確認してからキューに入れる．[公式手順](https://code.claude.com/docs/en/routines)
 

@@ -40,7 +40,14 @@ def main():
         name = "claude-" + state
         if name not in existing:
             run("gh", "label", "create", name, "--repo", repo)
-    run("gh", "variable", "set", "CLAUDE_QUEUE_ENABLED", "--body", "true", "--repo", repo)
+    key = "CLAUDE_QUEUE_ENABLED"
+    endpoint = f"repos/{repo}/actions/variables"
+    names = run("gh", "api", "--paginate", endpoint + "?per_page=100", "--jq", ".variables[].name")
+    if key not in {name.upper() for name in names.splitlines()}:
+        # Create only. Never overwrite a setting changed after the list request.
+        run("gh", "api", "--method", "POST", endpoint, "-f", f"name={key}", "-f", "value=true")
+    else:
+        print(f"Keeping existing {key} setting.")
     print(f"/schedule {repo} 専用の Claude Queue タスクを作成し，既存なら更新してください．"
           "時刻指定なしで，このリポジトリの issues.labeled のみをトリガーにしてください．"
           "可能なら追加ラベルを claude-go に限定し，重複トリガーを作らないでください．"
