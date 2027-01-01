@@ -1,6 +1,6 @@
 # Claudeへの開発依頼
 
-個人所有のリポジトリで，所有者が作成し，作業範囲を確定したIssueを対象にする．既定では停止している．
+個人所有のリポジトリで，所有者が作成し，作業範囲を確定したIssueを対象にする．既定ブランチへの導入で有効になる．
 
 ## まとめて導入する場合
 
@@ -10,14 +10,14 @@ Python 3.10以降と認証済みのGitHub CLIを使う．配布元のskill-archi
 python ../skill-architecture/scripts/install-queue.py
 ```
 
-配布元のHEADに固定した呼び出し用workflowをローカルに作成し，GitHub上で不足ラベルと有効化変数を設定する．既存の異なるworkflowは上書きしない．リポジトリ変数 `CLAUDE_QUEUE_ENABLED` が未登録の場合のみ `true` で作成する．停止中の `false` を含め，既存の値は保持する．停止状態を維持するには変数を削除せず `false` にする．workflowは通常のPRで既定ブランチに反映する．配布元自身への導入では既存の共通workflowを使う．
+配布元のHEADに固定した呼び出し用workflowをローカルに作成し，GitHub上で不足ラベルを作成する．既存の異なるworkflowは上書きしない．workflowは通常のPRで既定ブランチに反映する．配布元自身への導入では既存の共通workflowを使う．
 
 検証用タスクを停止し，Claude GitHub Appに対象リポジトリへのアクセスを許可する．Claude Code v2.1.225以降で出力された `/schedule` の行を貼り付ける．必要に応じてタスク作成後にGitHubトリガーの追加を依頼する．保存されたトリガーと対象リポジトリを確認してからキューに入れる．[公式手順](https://code.claude.com/docs/en/routines)
 
 ## 手動で設定する場合
 
 1. 検証用のClaude Label Probeを停止する．既存の別リポジトリのタスクはそのままでよい．
-2. このリポジトリではマージ後，ほかのリポジトリでは下の呼び出し元を既定ブランチに追加した後に設定する．ActionsのRepository variableに `CLAUDE_QUEUE_ENABLED` を値 `true` で追加し，キューが空の状態でActionsから手動実行する．足りないラベルが作られる．手動実行でも待機中の依頼は起動対象になる．
+2. 既定ブランチにworkflowを追加すると，不足ラベルだけを自動作成する．初期化時にキューへの投入は行わない．手動実行ではラベルを補い，待機中の依頼も処理する．
 3. ClaudeのGitHubイベントを対象リポジトリのIssue labeledに設定し，可能なら追加ラベルを `claude-go` に限定する．下の指示を使用する．絞り込めない場合は他のラベル変更でもセッションが起動し得る．
 4. GitHubのBlocked byを先に登録し，最後に `claude-queue` を付ける．依存がなければそのまま付ける．
 
@@ -51,7 +51,7 @@ claude-runningを先に追加してからclaude-goを外す．claude-queueはAct
 Issueの作成，完了，再開，claude-ラベルの付け外しで再判定する．実行ログはActionsのSummaryに残る．依存関係だけを編集した場合やイベントが届かない場合は手動実行する．
 同じリポジトリで最大2件，着手可能なIssue番号の小さい順に選ぶ．対象の依存関係はGitHubから読み取れる範囲に限る．
 起動に失敗してgoが残ったら，Claude側で作業中でないことを確認してから状態ラベルを外し，queueを付け直す．自動再送はしない．
-新規投入を止めるには変数をfalseにする．実行中の作業は別途停止する．
+利用先のActionsから対象のworkflowを選び，メニューの `Disable workflow` で新規投入を止める．実行中の作業は別途停止する．`Enable workflow` で再開後，待機中の依頼をすぐに再判定するには `Run workflow` を使う．
 
 ## 別リポジトリでの呼び出し例
 
@@ -60,6 +60,8 @@ Issueの作成，完了，再開，claude-ラベルの付け外しで再判定�
 ```yaml
 name: Claude issue queue
 on:
+  push:
+    paths: ['.github/workflows/claude-queue.yml']
   workflow_dispatch:
   issues:
     types: [opened, labeled, unlabeled, closed, reopened]

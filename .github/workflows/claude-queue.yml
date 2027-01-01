@@ -1,6 +1,8 @@
 name: Claude issue queue
 on:
   workflow_call:
+  push:
+    paths: ['.github/workflows/claude-queue.yml']
   workflow_dispatch:
   issues:
     types: [opened, labeled, unlabeled, closed, reopened]
@@ -11,7 +13,7 @@ permissions:
 jobs:
   schedule:
     if: >-
-      vars.CLAUDE_QUEUE_ENABLED == 'true' &&
+      (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'issues' &&
         (github.event.action == 'closed' || github.event.action == 'reopened' ||
@@ -61,13 +63,16 @@ jobs:
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                   print("- " + message, file=summary)
 
-          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+          if os.environ["GITHUB_EVENT_NAME"] in {"push", "workflow_dispatch"}:
               existing = {label["name"].casefold() for label in api("labels?per_page=100")}
               for name, color in [(queue, "BFDADC"), (go, "0E8A16"), ("claude-running", "FBCA04"),
                                   ("claude-review", "5319E7"), ("claude-blocked", "D93F0B")]:
                   if name not in existing:
                       api("labels", "POST", name=name, color=color)
                       log(f"Created {name}")
+
+              if os.environ["GITHUB_EVENT_NAME"] == "push":
+                  raise SystemExit(0)
 
           issues = [i for i in api("issues?state=open&per_page=100") if "pull_request" not in i]
           slots = limit - sum(bool(states(i) & busy) for i in issues)
